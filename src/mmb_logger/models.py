@@ -134,6 +134,15 @@ class MetricasOverview(BaseModel):
     abort_breakdown: dict[AbortOrigin, int]
 
 
+class ProjetoMetricas(BaseModel):
+    projeto_id: str
+    custo_total_usd: float
+    ciclos_count: int
+    status_breakdown: dict[str, int]
+    abort_breakdown: dict[str, int]
+    tempo_medio_ciclo_segundos: float | None = None
+
+
 class EpicosListResponse(BaseModel):
     items: list[Epico]
     total: int

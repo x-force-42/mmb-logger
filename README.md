@@ -54,6 +54,20 @@ operacional pra debug/emergência**. O cron interno do `serve` é apenas
 conveniência: chama a mesma função. Se o `serve` estiver caído, não há
 reconcile automático — use a CLI.
 
+### Endpoints principais
+
+- `GET /api/epicos` / `GET /api/epicos/{id}` — épicos e detalhe com ciclos.
+- `GET /api/ciclos` / `GET /api/ciclos/{id}` — ciclos e detalhe.
+- `PATCH /api/ciclos/{id}` — campos humanos (`merged_to_main`, `assertiveness_score`, `review_note`).
+- `GET /api/eventos?ciclo_id=...` — eventos de um ciclo.
+- `GET /api/projetos` — lista de projetos registrados.
+- `GET /api/projetos/{id}/metricas` — agregação por projeto (custo, ciclos, status/abort breakdown,
+  tempo médio de ciclos completos). Query param `?days=N` (1–365) opcional filtra por
+  `planner_invoked_at` na janela. Retorna 404 se o projeto não existir.
+- `GET /api/metricas/overview?days=N` — métricas globais (default 30 dias).
+- `GET /api/andaime-versions` — versões distintas presentes em ciclos/épicos.
+- `GET /api/health` / `GET /api/health/detailed` — liveness + contagens.
+
 ### Variáveis de ambiente
 
 - `MMB_LOGGER_DB_PATH` — caminho do SQLite (default: `./mmb-logger.db`).
