@@ -172,10 +172,12 @@ def test_projetos(client: TestClient, db_path):
 
 def test_metricas_overview(client: TestClient, db_path):
     _seed(db_path)
-    r = client.get("/api/metricas/overview?days=30")
+    # Janela ampla pra cobrir _seed (data fixa 2026-05-10) independente
+    # da data em que a suíte rodar — evita flake conforme o calendário anda.
+    r = client.get("/api/metricas/overview?days=365")
     assert r.status_code == 200
     body = r.json()
-    assert body["window_days"] == 30
+    assert body["window_days"] == 365
     assert body["ciclos_total"] == 1
 
 

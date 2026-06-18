@@ -671,6 +671,11 @@ def list_projetos(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     return [_row_to_projeto(r) for r in rows]
 
 
+def projeto_exists(conn: sqlite3.Connection, projeto_id: str) -> bool:
+    row = conn.execute("SELECT 1 FROM projetos WHERE id = ?", (projeto_id,)).fetchone()
+    return row is not None
+
+
 # ---------------------------------------------------------------------------
 # Counts (health/detailed)
 # ---------------------------------------------------------------------------
@@ -889,4 +894,77 @@ def metrics_overview(conn: sqlite3.Connection, days: int = 30) -> dict[str, Any]
         "ciclos_por_dia": [{"dia": r["dia"], "n": int(r["n"])} for r in ciclos_dia],
         "status_breakdown": status_breakdown,
         "abort_breakdown": abort_breakdown,
+    }
+
+
+def metrics_projeto(
+    conn: sqlite3.Connection,
+    projeto_id: str,
+    *,
+    days: int | None = None,
+) -> dict[str, Any]:
+    """Agrega métricas dos ciclos de um projeto.
+
+    `days` opcional filtra `planner_invoked_at >= now - N dias`. Caller é
+    responsável por validar que o projeto existe (via `projeto_exists`).
+    Breakdowns vêm vazios quando não há ocorrência.
+    """
+    where = "project = ?"
+    params: list[Any] = [projeto_id]
+    if days is not None:
+        cutoff = datetime.now(UTC).timestamp() - days * 86400
+        cutoff_iso = datetime.fromtimestamp(cutoff, tz=UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        where += " AND planner_invoked_at >= ?"
+        params.append(cutoff_iso)
+
+    totals = conn.execute(
+        f"""
+        SELECT COUNT(*) AS n, COALESCE(SUM(cost_usd), 0.0) AS c
+        FROM ciclos WHERE {where}
+        """,
+        params,
+    ).fetchone()
+    ciclos_count = int(totals["n"])
+    custo_total = float(totals["c"])
+
+    status_rows = conn.execute(
+        f"SELECT status, COUNT(*) AS n FROM ciclos WHERE {where} GROUP BY status",
+        params,
+    ).fetchall()
+    status_breakdown = {r["status"]: int(r["n"]) for r in status_rows}
+
+    abort_rows = conn.execute(
+        f"""
+        SELECT abort_origin, COUNT(*) AS n FROM ciclos
+        WHERE {where} AND abort_origin IS NOT NULL
+        GROUP BY abort_origin
+        """,
+        params,
+    ).fetchall()
+    abort_breakdown = {r["abort_origin"]: int(r["n"]) for r in abort_rows}
+
+    rows_completos = conn.execute(
+        f"""
+        SELECT planner_invoked_at, closed_complete_at FROM ciclos
+        WHERE {where} AND status = 'completo' AND closed_complete_at IS NOT NULL
+        """,
+        params,
+    ).fetchall()
+    durations: list[float] = []
+    for r in rows_completos:
+        try:
+            t0 = datetime.fromisoformat(r["planner_invoked_at"].replace("Z", "+00:00"))
+            t1 = datetime.fromisoformat(r["closed_complete_at"].replace("Z", "+00:00"))
+            durations.append((t1 - t0).total_seconds())
+        except (ValueError, TypeError):
+            continue
+    tempo_medio = sum(durations) / len(durations) if durations else None
+
+    return {
+        "projeto_id": projeto_id,
+        "custo_total_usd": custo_total,
+        "ciclos_count": ciclos_count,
+        "status_breakdown": status_breakdown,
+        "abort_breakdown": abort_breakdown,
+        "tempo_medio_ciclo_segundos": tempo_medio,
     }
